@@ -23,8 +23,24 @@ async function connect() {
   if (mongoose.connection.readyState === 1) return mongoose.connection;
 
   if (!connectionPromise) {
-    const uri = process.env.MONGODB_URI;
-    if (!uri) throw new Error('MONGODB_URI environment variable is not set.');
+    const raw = process.env.MONGODB_URI;
+    if (!raw) throw new Error('MONGODB_URI environment variable is not set.');
+
+    // Defensive: env vars pasted from dashboards often pick up wrapping quotes,
+    // stray whitespace or a `<db_password>` placeholder. Normalise the value so
+    // a copy-paste slip doesn't surface as a confusing "Invalid scheme" error.
+    const uri = raw
+      .trim()
+      .replace(/^["']|["']$/g, '')
+      .replace(/<db_password>/gi, '')
+      .trim();
+
+    if (!/^mongodb(\+srv)?:\/\//.test(uri)) {
+      throw new Error(
+        'MONGODB_URI is malformed: it must start with "mongodb://" or "mongodb+srv://". ' +
+          'Check the value set in your environment variables (remove quotes/spaces/placeholders).',
+      );
+    }
 
     connectionPromise = mongoose
       .connect(uri, {
